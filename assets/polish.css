@@ -1,0 +1,237 @@
+/* ==========================================================================
+   KRISS SERVICE - polish layer
+   Added on top of the built site. Nothing here changes prices, copy claims,
+   or the order flow; it fixes layout bugs, Arabic typography, contrast and
+   adds the gallery / reviews blocks (both empty until real content exists).
+   ========================================================================== */
+
+/* 1. A hidden off-screen element must never widen the page.
+      The form's spam honeypot sits at left:-9999px, which in RTL made
+      /request/ 10,372px wide on a 390px phone. */
+html,
+body {
+  overflow-x: clip;
+}
+[aria-hidden="true"][style*="-9999px"] {
+  left: auto !important;
+  right: auto !important;
+  clip-path: inset(50%) !important;
+}
+
+/* 2. Arabic typography: Arabic needs more leading and no letter-spacing. */
+[dir="rtl"] .eyebrow {
+  letter-spacing: 0;
+}
+h1,
+h2,
+h3 {
+  line-height: 1.32;
+}
+p,
+.muted,
+li {
+  line-height: 1.85;
+}
+@media (max-width: 640px) {
+  p,
+  .muted,
+  li {
+    font-size: 15.5px;
+    line-height: 1.9;
+  }
+}
+
+/* 3. Contrast: the muted greys below were under 4.5:1 on the dark background. */
+.text-white\/40,
+.text-white\/45,
+.text-white\/50 {
+  color: rgba(232, 237, 247, 0.66) !important;
+}
+.text-white\/55 {
+  color: rgba(232, 237, 247, 0.74) !important;
+}
+
+/* 4. Comfortable tap targets in the header and the footer link lists. */
+header a,
+header button,
+footer a {
+  min-height: 40px;
+}
+
+/* 5. Visible keyboard focus everywhere. */
+:focus-visible {
+  outline: 2px solid #c6ff4f;
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
+/* 6. The demo admin build is not part of the public site. */
+footer a[href="/admin/"] {
+  display: none;
+}
+
+/* 7. Prices page: keep the four section chips reachable through 94 rows. */
+main nav.kx-sticky {
+  position: sticky;
+  top: 56px;
+  z-index: 40;
+  margin-inline: -0.5rem;
+  padding: 0.5rem;
+  border-radius: 14px;
+  background: rgba(5, 7, 15, 0.92);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.9);
+}
+main nav.kx-sticky a {
+  min-height: 38px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* 8. Images: no blank white flash while a lazy photo loads. */
+img {
+  background-color: rgba(255, 255, 255, 0.03);
+}
+
+/* ==========================================================================
+   Gallery
+   ========================================================================== */
+.kx-sec {
+  padding-block: 3.5rem;
+}
+.kx-sec-alt {
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 16, 41, 0.3);
+}
+.kx-gallery {
+  margin-top: 2rem;
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (min-width: 768px) {
+  .kx-gallery {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+.kx-shot {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 16, 41, 0.6);
+  padding: 0;
+  text-align: start;
+  cursor: zoom-in;
+}
+.kx-shot img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+.kx-shot:hover img {
+  transform: scale(1.03);
+}
+.kx-shot:first-child {
+  grid-column: 1 / -1;
+}
+.kx-shot:first-child img {
+  aspect-ratio: 4 / 3;
+}
+@media (min-width: 768px) {
+  .kx-shot:first-child img {
+    aspect-ratio: 16 / 9;
+  }
+}
+.kx-shot figcaption {
+  position: absolute;
+  inset-inline: 0;
+  bottom: 0;
+  padding: 1.5rem 0.75rem 0.6rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: #e8edf7;
+  background: linear-gradient(to top, rgba(3, 5, 12, 0.92), rgba(3, 5, 12, 0));
+}
+
+/* lightbox */
+.kx-lb {
+  position: fixed;
+  inset: 0;
+  z-index: 200;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgba(3, 5, 12, 0.94);
+  backdrop-filter: blur(6px);
+}
+.kx-lb img {
+  max-width: 100%;
+  max-height: 82vh;
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+.kx-lb p {
+  margin-top: 0.75rem;
+  text-align: center;
+  font-size: 0.85rem;
+  color: rgba(232, 237, 247, 0.8);
+}
+.kx-lb button {
+  position: absolute;
+  top: 1rem;
+  inset-inline-end: 1rem;
+  height: 44px;
+  width: 44px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(8, 16, 41, 0.9);
+  color: #e8edf7;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+body.kx-locked {
+  overflow: hidden;
+}
+
+/* ==========================================================================
+   Reviews
+   ========================================================================== */
+.kx-reviews {
+  margin-top: 2rem;
+  display: grid;
+  gap: 0.75rem;
+}
+@media (min-width: 768px) {
+  .kx-reviews {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+}
+.kx-review {
+  border-radius: 1rem;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(8, 16, 41, 0.6);
+  padding: 1.25rem;
+}
+.kx-review p {
+  font-size: 0.95rem;
+  line-height: 1.9;
+  color: #e8edf7;
+}
+.kx-review footer {
+  margin-top: 0.85rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: #c6ff4f;
+}
+.kx-review footer span {
+  color: rgba(232, 237, 247, 0.6);
+  font-weight: 600;
+}
