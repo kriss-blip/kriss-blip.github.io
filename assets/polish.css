@@ -138,14 +138,14 @@ img {
 .kx-shot:hover img {
   transform: scale(1.03);
 }
-.kx-shot:first-child {
+.kx-shot--wide {
   grid-column: 1 / -1;
 }
-.kx-shot:first-child img {
+.kx-shot--wide img {
   aspect-ratio: 4 / 3;
 }
 @media (min-width: 768px) {
-  .kx-shot:first-child img {
+  .kx-shot--wide img {
     aspect-ratio: 16 / 9;
   }
 }

@@ -11,7 +11,13 @@
 
   var WA = 'https://wa.me/201550023040';
   var GALLERY = [
-    { src: '/img/hero-shop.jpg', alt: 'واجهة محل KRISS STORE بعلامة PS5',
+    { src: '/img/work-charging-port.jpg', alt: 'سوكت شحن متوصل على البوردة سلك بسلك',
+      ar: 'سوكت شحن متوصل على البوردة سلك بسلك.', en: 'A charging socket wired to the board.' },
+    { src: '/img/work-console-board.jpg', alt: 'بوردة جهاز مفتوحة على طاولة الشغل',
+      ar: 'بوردة جهاز مفتوحة على طاولة الشغل.', en: 'A console board open on the bench.' },
+    { src: '/img/work-heatsink-dust.jpg', alt: 'تبريد الجهاز قبل التنظيف، مليان تراب',
+      ar: 'تبريد الجهاز قبل التنظيف.', en: 'A console heatsink before cleaning.' },
+    { src: '/img/hero-shop.jpg', alt: 'واجهة محل KRISS STORE بعلامة PS5', featured: true,
       ar: 'واجهة المحل في شبرا مصر', en: 'Our shop in Shubra Masr' },
     { src: '/img/repair-analog.jpg', alt: 'لوحة دراع DualShock 4 بعد تغيير موديولي الأنالوج',
       ar: 'لوحة دراع DualShock 4 بموديولي أنالوج جداد', en: 'A DualShock 4 board with new analog modules' },
@@ -97,7 +103,7 @@
     wrap.appendChild(el('p', 'muted mt-3 max-w-2xl', t('gallerySub')));
     var grid = el('div', 'kx-gallery');
     GALLERY.forEach(function (item) {
-      var fig = el('figure', 'kx-shot');
+      var fig = el('figure', item.featured ? 'kx-shot kx-shot--wide' : 'kx-shot');
       var img = el('img');
       img.src = item.src;
       img.alt = item.alt;
