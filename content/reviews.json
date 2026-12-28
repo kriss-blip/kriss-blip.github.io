@@ -1,3 +1,11 @@
 {
-  "reviews": []
+  "reviews": [
+    {
+      "text": "بجد أنا مش سعيد بالجهاز قد ما أنا سعيد إني اتعرفت بيك. حد فعلاً ثقة وأمين وشاطر.",
+      "text_en": "Honestly, I'm not as happy about the device as I am about meeting you. A person who is truly trustworthy, honest and good at what he does.",
+      "name": "عميل",
+      "name_en": "Customer",
+      "meta": ""
+    }
+  ]
 }

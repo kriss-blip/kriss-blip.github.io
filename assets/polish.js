@@ -36,7 +36,7 @@
     galleryTitle: { ar: 'صور من المحل والورشة.', en: 'Photos from the shop and the bench.' },
     gallerySub: { ar: 'اضغط على أي صورة تكبّرها.', en: 'Tap any photo to enlarge it.' },
     reviewsEyebrow: { ar: 'آراء العملاء', en: 'Customer words' },
-    reviewsTitle: { ar: 'اللي بيشتغل معانا بيقول إيه.', en: 'What the shops we work with say.' },
+    reviewsTitle: { ar: 'اللي اتعامل معانا بيقول إيه.', en: 'What the people we work with say.' },
     trackNote: {
       ar: 'التتبع بيلاقي الطلبات اللي اتبعتت من الجهاز ده. لو بعتّ من جهاز تاني أو محتاج تحديث لحالة الطلب، كلمنا على واتساب وبنرد عليك برقم الطلب.',
       en: 'Tracking finds orders sent from this device. If you ordered from another device, or you want an update, message us on WhatsApp with your order number.'
