@@ -211,6 +211,40 @@
     });
   }
 
+  /* ---------- link to the shop's store (header, mobile menu, footer) ---------- */
+  var STORE = 'https://kriss-store.com/';
+  function storeLinks() {
+    var label = lang() === 'en' ? 'Store' : 'المتجر';
+    // every header list that holds the contact link: desktop nav, and the mobile menu when open
+    [].slice.call(document.querySelectorAll('header a[href^="/contact"]')).forEach(function (c) {
+      var item = c.parentNode.tagName === 'LI' ? c.parentNode : c;
+      var box = item.parentNode;
+      var a = box.querySelector('[data-kx-store]');
+      if (!a) {
+        a = el('a', c.className.replace('bg-white/10', '').replace('text-neon', 'text-white/70 hover:text-white'));
+        a.href = STORE;
+        a.setAttribute('data-kx-store', '1');
+        box.insertBefore(a, item.nextSibling);
+      }
+      if (a.textContent !== label) a.textContent = label;
+    });
+    var first = document.querySelector('footer ul a[href^="/how-it-works"]');
+    if (first) {
+      var list = first.closest('ul');
+      var link = list.querySelector('[data-kx-store]');
+      if (!link) {
+        var li = el('li');
+        link = el('a', 'hover:text-neon');
+        link.href = STORE;
+        link.setAttribute('data-kx-store', '1');
+        li.appendChild(link);
+        list.appendChild(li);
+      }
+      var text = lang() === 'en' ? 'KRISS STORE: consoles and accessories' : 'متجر KRISS STORE: أجهزة وإكسسوارات';
+      if (link.textContent !== text) link.textContent = text;
+    }
+  }
+
   /* ---------- page hooks ---------- */
   function clean() {
     ['kx-gallery', 'kx-reviews', 'kx-track-note'].forEach(function (id) {
@@ -293,6 +327,7 @@
   function refresh() {
     clean();
     jsonld();
+    storeLinks();
     var path = location.pathname.replace(/\/index\.html$/, '/');
     if (path === '/' || path === '/index.html') {
       home();
@@ -314,6 +349,9 @@
 
   function boot() {
     schedule();
+    // the mobile menu is rendered only when opened
+    var header = document.querySelector('header');
+    if (header) new MutationObserver(storeLinks).observe(header, { childList: true, subtree: true });
     ['pushState', 'replaceState'].forEach(function (m) {
       var orig = history[m];
       if (!orig || orig.__kx) return;
