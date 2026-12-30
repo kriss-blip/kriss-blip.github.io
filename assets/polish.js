@@ -1,47 +1,162 @@
 /* ==========================================================================
-   KRISS SERVICE - polish layer (runtime)
-   Adds the gallery, the reviews block, structured data and a few honest
-   notes on top of the built pages. It never touches the order form logic.
-   Content sources:
-     - gallery photos: /img/*.jpg  (the shop's own photos, already on the site)
-     - reviews:        /content/reviews.json  (empty until real reviews exist)
+   KRISS SERVICE - runtime layer ("PlayStation Service Pro")
+   Runs after the built pages hydrate and restyles the home page into the new
+   structure: hero + trust bar, a standalone tracking widget, steps, proof of
+   work, a store card and a cleaner footer. It never touches the order form
+   logic, the tracking page or the language provider.
+   Content sources: the shop's own photos under /img/, /content/reviews.json,
+   and orders already saved on this device (localStorage "kriss_orders_v1").
    ========================================================================== */
 (function () {
   'use strict';
 
   var WA = 'https://wa.me/201550023040';
-  var GALLERY = [
-    { src: '/img/work-charging-port.jpg', alt: 'سوكت شحن متوصل على البوردة سلك بسلك',
-      ar: 'سوكت شحن متوصل على البوردة سلك بسلك.', en: 'A charging socket wired to the board.' },
-    { src: '/img/work-console-board.jpg', alt: 'بوردة جهاز مفتوحة على طاولة الشغل',
-      ar: 'بوردة جهاز مفتوحة على طاولة الشغل.', en: 'A console board open on the bench.' },
-    { src: '/img/work-heatsink-dust.jpg', alt: 'تبريد الجهاز قبل التنظيف، مليان تراب',
-      ar: 'تبريد الجهاز قبل التنظيف.', en: 'A console heatsink before cleaning.' },
-    { src: '/img/hero-shop.jpg', alt: 'واجهة محل KRISS STORE بعلامة PS5', featured: true,
-      ar: 'واجهة المحل في شبرا مصر', en: 'Our shop in Shubra Masr' },
-    { src: '/img/repair-analog.jpg', alt: 'لوحة دراع DualShock 4 بعد تغيير موديولي الأنالوج',
-      ar: 'لوحة دراع DualShock 4 بموديولي أنالوج جداد', en: 'A DualShock 4 board with new analog modules' },
-    { src: '/img/controllers-pair.jpg', alt: 'دراعين DualSense جانب بعض على طاولة',
-      ar: 'دراعين DualSense', en: 'Two DualSense controllers' },
-    { src: '/img/ps5-console.jpg', alt: 'بلايستيشن 5 مع دراع DualSense',
-      ar: 'جهاز PS5 ودراعه', en: 'A PS5 and its controller' },
-    { src: '/img/ps4-dualshock.jpg', alt: 'دراع DualShock 4 لـ PlayStation 4',
-      ar: 'دراع DualShock 4', en: 'A DualShock 4 controller' },
-    { src: '/img/pricing-banner.jpg', alt: 'بلايستيشن 5 مع دراع DualSense',
-      ar: 'دراع DualSense وجهاز PS5', en: 'A DualSense and a PS5' }
+  var STORE = 'https://kriss-store.com/';
+
+  /* ---------- logo mark: a geometric K with a signal wave ---------- */
+  var LOGO_SVG =
+    '<svg viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.7" ' +
+    'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M7 4v16"/>' +
+    '<path d="M17.4 4.2 10.2 12.1 17.4 19.9"/>' +
+    '<path d="M18.5 8.7a4.7 4.7 0 0 1 0 7.1" stroke-width="1.8" opacity=".9"/>' +
+    '</svg>';
+
+  /* ---------- proof of work: real photos from the shop ---------- */
+  var PROOF = [
+    {
+      src: '/img/work-charging-port.jpg',
+      tag: 'after',
+      tagLabel: { ar: 'بعد الإصلاح', en: 'After repair' },
+      fault: { ar: 'سوكت الشحن', en: 'Charging socket' },
+      device: 'DualSense · PS5',
+      note: {
+        ar: 'سوكت شحن جديد متوصل على البوردة سلك بسلك.',
+        en: 'A new charging socket wired to the board.'
+      }
+    },
+    {
+      src: '/img/repair-analog.jpg',
+      tag: 'after',
+      tagLabel: { ar: 'بعد الإصلاح', en: 'After repair' },
+      fault: { ar: 'الأنالوج', en: 'Analog stick' },
+      device: 'DualShock 4 · PS4',
+      note: {
+        ar: 'لوحة DualShock 4 بموديولي أنالوج جداد.',
+        en: 'A DualShock 4 board with new analog modules.'
+      }
+    },
+    {
+      src: '/img/work-heatsink-dust.jpg',
+      tag: 'before',
+      tagLabel: { ar: 'قبل التنظيف', en: 'Before cleaning' },
+      fault: { ar: 'التبريد', en: 'Cooling' },
+      device: 'PS5',
+      note: {
+        ar: 'تبريد الجهاز قبل التنظيف — التراب المتراكم بيرفع الحرارة والصوت.',
+        en: 'The heatsink before cleaning; dust build-up raises heat and noise.'
+      }
+    },
+    {
+      src: '/img/work-console-board.jpg',
+      tag: 'work',
+      tagLabel: { ar: 'تحت الإصلاح', en: 'In repair' },
+      fault: { ar: 'بوردة الجهاز', en: 'Console board' },
+      device: 'PS5',
+      note: {
+        ar: 'بوردة جهاز مفتوحة على طاولة الشغل وقت الفحص.',
+        en: 'A console board open on the bench during inspection.'
+      }
+    },
+    {
+      src: '/img/controllers-pair.jpg',
+      tag: 'part',
+      tagLabel: { ar: 'بدائل', en: 'Spares' },
+      fault: { ar: 'دراعات بديلة', en: 'Spare controllers' },
+      device: 'DualSense · PS5',
+      note: {
+        ar: 'بدائل بتتفحص قبل ما تطلع، وتشتغل عندك لحد ما الأصلية ترجع.',
+        en: 'Spares checked before they go out, working until the originals return.'
+      }
+    },
+    {
+      src: '/img/ps4-dualshock.jpg',
+      tag: 'part',
+      tagLabel: { ar: 'فحص', en: 'Inspection' },
+      fault: { ar: 'فحص دراع', en: 'Controller check' },
+      device: 'DualShock 4 · PS4',
+      note: {
+        ar: 'دراع داخل للفحص — الفحص مجاني، ومش بتدفع غير لما يتصلح.',
+        en: 'A controller in for inspection; it is free, you pay only for a repair.'
+      }
+    }
   ];
 
+  /* ---------- order stages, same five the site already uses ---------- */
+  var STAGES = [
+    { key: 'new', ar: 'تم الاستلام', en: 'Received' },
+    { key: 'picking_up', ar: 'في الطريق للاستلام', en: 'On the way' },
+    { key: 'in_repair', ar: 'تحت الصيانة', en: 'In repair' },
+    { key: 'ready', ar: 'جاهز للتسليم', en: 'Ready' },
+    { key: 'delivered', ar: 'تم التسليم', en: 'Delivered' }
+  ];
+  var BADGE = {
+    new: { ar: 'تم الاستلام', en: 'Received', cls: 'kx-badge--blue' },
+    picking_up: { ar: 'في الطريق للاستلام', en: 'On the way', cls: 'kx-badge--blue' },
+    in_repair: { ar: 'تحت الصيانة', en: 'In repair', cls: 'kx-badge--amber' },
+    ready: { ar: 'جاهز للتسليم', en: 'Ready', cls: 'kx-badge--green' },
+    delivered: { ar: 'تم التسليم', en: 'Delivered', cls: 'kx-badge--green' }
+  };
+
   var T = {
-    galleryEyebrow: { ar: 'من الورشة', en: 'From the workshop' },
-    galleryTitle: { ar: 'صور من المحل والورشة.', en: 'Photos from the shop and the bench.' },
-    gallerySub: { ar: 'اضغط على أي صورة تكبّرها.', en: 'Tap any photo to enlarge it.' },
+    heroBadge: { ar: 'B2B & B2C · شبرا مصر والقاهرة', en: 'B2B & B2C · Shubra Masr & Cairo' },
+    heroTitle: { ar: 'بدائل فورية، وضمان 10 أيام.', en: 'Instant spares. A 10-day warranty.' },
+    heroSub: {
+      ar: 'صيانة دراعات وأجهزة PlayStation للمحلات والأفراد في القاهرة.',
+      en: 'PlayStation controller and console repair for shops and individuals in Cairo.'
+    },
+    heroCaption: { ar: 'ورشة KRISS · شبرا مصر', en: 'KRISS workshop · Shubra Masr' },
+    trust: [
+      { ar: 'فحص مجاني', en: 'Free inspection' },
+      { ar: 'بدائل شغالة للمحلات', en: 'Spares for shops' },
+      { ar: 'ضمان 10 أيام', en: '10-day warranty' },
+      { ar: 'تتبع برقم وQR', en: 'QR tracking' }
+    ],
+    trackEyebrow: { ar: 'تتبع الطلب', en: 'Order tracking' },
+    trackTitle: { ar: 'اعرف طلبك وصل فين.', en: 'See where your order is.' },
+    trackSub: {
+      ar: 'اكتب رقم الطلب اللي وصلك وقت الإرسال، ونقلك على صفحة الحالة.',
+      en: 'Type the order number you got when you sent it, and we take you to its status page.'
+    },
+    trackPlaceholder: 'KR-2026-0015',
+    trackButton: { ar: 'اعرض الحالة', en: 'Show status' },
+    trackHint: {
+      ar: 'مثال: KR-2026-0015 · أو امسح الـQR اللي في رسالة الطلب',
+      en: 'Example: KR-2026-0015 · or scan the QR in your order message'
+    },
+    trackDemo: { ar: 'مثال توضيحي — مش طلب حقيقي', en: 'Demo example — not a real order' },
+    trackReal: { ar: 'آخر طلب من الجهاز ده', en: 'Your latest order on this device' },
+    trackSpares: { ar: 'بدائل شغالة عند المحل', en: 'Spares with the shop' },
+    trackNote: {
+      ar: 'التتبع بيلاقي الطلبات اللي اتبعتت من الجهاز ده. لو بعتّ من جهاز تاني، ابعتلنا رقم الطلب على واتساب.',
+      en: 'Tracking finds orders sent from this device. If you ordered elsewhere, send us the number on WhatsApp.'
+    },
+    proofEyebrow: { ar: 'من الورشة', en: 'Proof of work' },
+    proofTitle: { ar: 'شغل حقيقي من طاولة الورشة.', en: 'Real work from the bench.' },
+    proofSub: {
+      ar: 'مدة الإصلاح بتتحدد وقت تأكيد الطلب، والبدائل معاك من أول يوم. اضغط على أي صورة تكبّرها.',
+      en: 'Repair time is set when the order is confirmed, and spares cover you from day one. Tap any photo to enlarge it.'
+    },
+    storeEyebrow: { ar: 'من نفس المحل', en: 'Same shop' },
+    storeTitle: { ar: 'KRISS STORE — أجهزة وألعاب وإكسسوارات.', en: 'KRISS STORE — consoles, games and accessories.' },
+    storeBody: {
+      ar: 'أجهزة PS4 وPS5، تحميل ألعاب، وإكسسوارات — من نفس المحل في شبرا مصر.',
+      en: 'PS4 and PS5 consoles, game downloads and accessories — from the same shop in Shubra Masr.'
+    },
+    storeCta: { ar: 'زور المتجر', en: 'Visit the store' },
     reviewsEyebrow: { ar: 'آراء العملاء', en: 'Customer words' },
     reviewsTitle: { ar: 'اللي اتعامل معانا بيقول إيه.', en: 'What the people we work with say.' },
-    trackNote: {
-      ar: 'التتبع بيلاقي الطلبات اللي اتبعتت من الجهاز ده. لو بعتّ من جهاز تاني أو محتاج تحديث لحالة الطلب، كلمنا على واتساب وبنرد عليك برقم الطلب.',
-      en: 'Tracking finds orders sent from this device. If you ordered from another device, or you want an update, message us on WhatsApp with your order number.'
-    },
-    trackCta: { ar: 'كلمنا على واتساب', en: 'Message us on WhatsApp' }
+    galleryEyebrow: { ar: 'صور المحل', en: 'The shop' }
   };
 
   function lang() {
@@ -51,12 +166,26 @@
     var v = T[key];
     return v ? v[lang()] : '';
   }
+  function pick(obj) {
+    return obj ? obj[lang()] || obj.ar : '';
+  }
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
     if (cls) n.className = cls;
     if (text != null) n.textContent = text;
     return n;
+  }
+  function svgIcon(paths, extra) {
+    var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('fill', 'none');
+    s.setAttribute('stroke', 'currentColor');
+    s.setAttribute('stroke-width', extra || '1.9');
+    s.setAttribute('stroke-linecap', 'round');
+    s.setAttribute('stroke-linejoin', 'round');
+    s.innerHTML = paths;
+    return s;
   }
 
   /* ---------- lightbox ---------- */
@@ -93,55 +222,324 @@
     document.body.appendChild(lb);
   }
 
-  /* ---------- gallery ---------- */
-  function buildGallery() {
-    var sec = el('section', 'kx-sec');
-    sec.id = 'kx-gallery';
+  /* ---------- logo ---------- */
+  function applyLogo() {
+    var marks = [].slice.call(document.querySelectorAll('header a[aria-label="KRISS SERVICE"] span.grid, footer span.flex > span.grid'));
+    marks.forEach(function (m) {
+      if (m.getAttribute('data-kx-logo') === '1') return;
+      m.className = 'kx-logo-mark';
+      m.innerHTML = LOGO_SVG;
+      m.setAttribute('data-kx-logo', '1');
+    });
+    var texts = [].slice.call(document.querySelectorAll('header a[aria-label="KRISS SERVICE"] span.leading-none, footer span.flex > span.leading-none'));
+    texts.forEach(function (w) {
+      w.className = 'kx-logo-text';
+    });
+  }
+
+  /* ---------- hero ---------- */
+  function hero() {
+    var sec = document.querySelector('main > section');
+    if (!sec) return;
+    sec.classList.add('kx-hero');
+    var grid = sec.querySelector(':scope > div:nth-of-type(2)') || sec.querySelector('div.grid');
+    if (grid) grid.classList.add('kx-hero-grid');
+
+    // badge
+    var badge = sec.querySelector('span.chip, .kx-hero-badge');
+    if (badge) {
+      badge.className = 'kx-hero-badge';
+      badge.innerHTML = '<span class="kx-dot"></span>';
+      badge.appendChild(document.createTextNode(t('heroBadge')));
+    }
+
+    // headline + subline
+    var h1 = sec.querySelector('h1');
+    if (h1) h1.textContent = t('heroTitle');
+    var sub = h1 && h1.parentNode.querySelector('p');
+    if (sub) {
+      sub.className = 'kx-subline';
+      sub.textContent = t('heroSub');
+    }
+
+    // CTA row
+    var actions = sec.querySelector('a.btn-primary');
+    if (actions && actions.parentNode) actions.parentNode.classList.add('kx-hero-actions');
+
+    // the old chip row becomes the trust bar (rebuilt in the current language)
+    var chipRow = null;
+    [].slice.call(sec.querySelectorAll('div')).some(function (d) {
+      if (d.children.length >= 3 && d.querySelector('span.chip') && !d.querySelector('a')) {
+        chipRow = d;
+        return true;
+      }
+    });
+    if (chipRow) {
+      chipRow.style.display = 'none';
+      chipRow.setAttribute('data-kx-hidden', '1');
+    }
+    var icons = [
+      '<path d="M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
+      '<path d="M4 7h16v10H4z"/><path d="M9 17v2M15 17v2"/>',
+      '<circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/>',
+      '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4z"/><path d="M14 14h2v2h-2zM18 18h2v2h-2z"/>'
+    ];
+    var bar = sec.querySelector('.kx-trust');
+    if (bar) bar.innerHTML = '';
+    else {
+      bar = el('div', 'kx-trust');
+      if (chipRow && chipRow.parentNode) chipRow.parentNode.insertBefore(bar, chipRow.nextSibling);
+      else {
+        var anchor = sec.querySelector('.kx-hero-actions');
+        if (anchor && anchor.parentNode) anchor.parentNode.insertBefore(bar, anchor.nextSibling);
+        else sec.appendChild(bar);
+      }
+    }
+    T.trust.forEach(function (item, i) {
+      var row = el('div', 'kx-trust-item');
+      row.appendChild(svgIcon(icons[i]));
+      row.appendChild(el('span', null, pick(item)));
+      bar.appendChild(row);
+    });
+
+    // hero photo frame
+    var img = sec.querySelector('img');
+    if (img && !img.getAttribute('data-kx-framed')) {
+      var frame = el('div', 'kx-hero-frame');
+      img.parentNode.insertBefore(frame, img);
+      img.className = '';
+      frame.appendChild(img);
+      frame.appendChild(el('span', 'kx-hero-caption', t('heroCaption')));
+      img.setAttribute('data-kx-framed', '1');
+    }
+    var cap = sec.querySelector('.kx-hero-caption');
+    if (cap) cap.textContent = t('heroCaption');
+
+    // the tracking card leaves the hero
+    var card = sec.querySelector('div.card');
+    if (card) {
+      card.style.display = 'none';
+      card.setAttribute('data-kx-hidden', '1');
+    }
+  }
+
+  /* ---------- last order saved on this device ---------- */
+  function lastOrder() {
+    try {
+      var raw = window.localStorage.getItem('kriss_orders_v1');
+      if (!raw) return null;
+      var list = JSON.parse(raw);
+      if (!list || !list.length) return null;
+      var o = list[list.length - 1];
+      if (!o) return null;
+      return {
+        no: o.id || o.orderNo || o.number || o.code || '',
+        status: BADGE[o.status] ? o.status : 'new',
+        spares: o.sparesLeft != null ? o.sparesLeft : o.spares != null ? o.spares : null
+      };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  /* ---------- standalone tracking section ---------- */
+  function trackSection() {
+    var main = document.querySelector('main');
+    if (!main) return;
+    var real = lastOrder();
+    var no = real && real.no ? real.no : 'KR-2026-0015';
+    var status = real ? real.status : 'in_repair';
+    var idx = STAGES.map(function (s) { return s.key; }).indexOf(status);
+    if (idx < 0) idx = 0;
+    var pct = ((idx + 1) / STAGES.length) * 100;
+
+    var sec = el('section', 'kx-track');
+    sec.id = 'kx-track';
+    var wrap = el('div', 'container-x kx-track-grid');
+
+    /* left: the lookup form */
+    var left = el('div');
+    left.appendChild(el('p', 'eyebrow', t('trackEyebrow')));
+    left.appendChild(el('h2', 'h2', t('trackTitle')));
+    left.appendChild(el('p', 'muted', t('trackSub')));
+    var form = el('form', 'kx-track-form');
+    var input = el('input', 'input');
+    input.type = 'text';
+    input.dir = 'ltr';
+    input.placeholder = 'KR-2026-0015';
+    input.setAttribute('aria-label', 'KR-2026-0015');
+    input.autocomplete = 'off';
+    input.spellcheck = false;
+    var btn = el('button', 'btn-primary', t('trackButton'));
+    btn.type = 'submit';
+    form.appendChild(input);
+    form.appendChild(btn);
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = (input.value || '').trim().toUpperCase();
+      if (!v) {
+        input.focus();
+        return;
+      }
+      window.location.href = '/track/?o=' + encodeURIComponent(v);
+    });
+    left.appendChild(form);
+    left.appendChild(el('p', 'kx-track-hint', t('trackHint')));
+
+    /* right: the status card */
+    var card = el('div', 'kx-track-card');
+    var head = el('div', 'kx-track-head');
+    var meta = el('div');
+    meta.appendChild(el('p', 'kx-track-label', lang() === 'en' ? 'Order' : 'طلب'));
+    meta.appendChild(el('p', 'kx-track-no', no));
+    if (real && real.spares != null) {
+      meta.appendChild(el('p', 'kx-track-meta', t('trackSpares') + ': ' + real.spares));
+    }
+    head.appendChild(meta);
+    var badge = el('span', 'kx-badge ' + (BADGE[status] ? BADGE[status].cls : 'kx-badge--blue'));
+    badge.appendChild(el('span', 'kx-badge-dot'));
+    badge.appendChild(document.createTextNode(BADGE[status] ? pick(BADGE[status]) : ''));
+    head.appendChild(badge);
+    card.appendChild(head);
+
+    var prog = el('div', 'kx-progress');
+    var rail = el('div', 'kx-progress-rail');
+    var fill = el('div', 'kx-progress-fill');
+    fill.style.setProperty('--kx-p', pct + '%');
+    rail.appendChild(fill);
+    prog.appendChild(rail);
+    var ol = el('ol', 'kx-stages');
+    STAGES.forEach(function (s, i) {
+      var li = el('li', 'kx-stage');
+      li.setAttribute('data-state', s.key);
+      if (i < idx) li.classList.add('is-done');
+      if (i === idx) li.classList.add('is-current');
+      var dot = el('span', 'kx-stage-dot', i < idx ? '✓' : String(i + 1));
+      li.appendChild(dot);
+      li.appendChild(el('span', 'kx-stage-label', pick(s)));
+      ol.appendChild(li);
+    });
+    prog.appendChild(ol);
+    card.appendChild(prog);
+
+    var note = el('p', 'kx-demo');
+    note.appendChild(svgIcon('<circle cx="12" cy="12" r="9"/><path d="M12 8h.01M11 12h1v4h1"/>', '1.8'));
+    note.appendChild(document.createTextNode(real ? t('trackReal') : t('trackDemo')));
+    card.appendChild(note);
+    card.appendChild(el('p', 'kx-track-note', t('trackNote')));
+
+    wrap.appendChild(left);
+    wrap.appendChild(card);
+    sec.appendChild(wrap);
+
+    var heroSec = document.querySelector('main > section');
+    if (heroSec && heroSec.parentNode) heroSec.parentNode.insertBefore(sec, heroSec.nextSibling);
+    else main.insertBefore(sec, main.firstChild);
+  }
+
+  /* ---------- steps + features classes ---------- */
+  function markSections() {
+    var secs = [].slice.call(document.querySelectorAll('main > section'));
+    secs.forEach(function (s, i) {
+      var txt = s.textContent || '';
+      if (/تلات خطوات|Three steps|3 steps/i.test(txt)) {
+        s.classList.add('kx-steps');
+        var grid = s.querySelector('div.grid');
+        if (grid) {
+          grid.classList.add('kx-steps-grid');
+          [].slice.call(grid.children).forEach(function (c) { c.classList.add('kx-step'); });
+        }
+      }
+      if (/نفس الخدمة|Same service/i.test(txt)) s.classList.add('kx-features');
+      if (/جاهز تبدأ|Ready to start/i.test(txt)) {
+        s.classList.add('kx-cta');
+        var band = s.querySelector('div');
+        if (band) band.classList.add('kx-cta-band');
+      }
+      if (i === 1 && s.className.indexOf('border-y') > -1) {
+        // the thin strip repeats the hero trust bar - drop it
+        s.style.display = 'none';
+        s.setAttribute('data-kx-hidden', '1');
+      }
+    });
+  }
+
+  /* ---------- proof of work ---------- */
+  function proofSection() {
+    var sec = el('section', 'kx-proof-sec');
+    sec.id = 'kx-proof';
     var wrap = el('div', 'container-x');
-    wrap.appendChild(el('p', 'eyebrow', t('galleryEyebrow')));
-    wrap.appendChild(el('h2', 'h2 mt-3', t('galleryTitle')));
-    wrap.appendChild(el('p', 'muted mt-3 max-w-2xl', t('gallerySub')));
-    var grid = el('div', 'kx-gallery');
-    GALLERY.forEach(function (item) {
-      var fig = el('figure', item.featured ? 'kx-shot kx-shot--wide' : 'kx-shot');
+    wrap.appendChild(el('p', 'eyebrow', t('proofEyebrow')));
+    wrap.appendChild(el('h2', 'h2', t('proofTitle')));
+    wrap.appendChild(el('p', 'muted kx-proof-sub', t('proofSub')));
+    var grid = el('div', 'kx-proof-grid');
+    PROOF.forEach(function (item) {
+      var art = el('article', 'kx-proof');
+      var media = el('div', 'kx-proof-media');
       var img = el('img');
       img.src = item.src;
-      img.alt = item.alt;
+      img.alt = pick(item.fault) + ' — ' + item.device;
       img.loading = 'lazy';
       img.decoding = 'async';
-      fig.appendChild(img);
-      fig.appendChild(el('figcaption', null, lang() === 'en' ? item.en : item.ar));
-      fig.setAttribute('role', 'button');
-      fig.setAttribute('tabindex', '0');
+      media.appendChild(img);
+      media.appendChild(el('span', 'kx-proof-tag kx-proof-tag--' + item.tag, pick(item.tagLabel)));
+      var body = el('div', 'kx-proof-body');
+      body.appendChild(el('p', 'kx-proof-fault', pick(item.fault)));
+      body.appendChild(el('h3', null, item.device));
+      body.appendChild(el('p', 'kx-proof-note', pick(item.note)));
+      art.appendChild(media);
+      art.appendChild(body);
+      art.setAttribute('role', 'button');
+      art.setAttribute('tabindex', '0');
       var open = function () {
-        openLb({ src: item.src, alt: item.alt, caption: lang() === 'en' ? item.en : item.ar });
+        openLb({ src: item.src, alt: img.alt, caption: pick(item.fault) + ' — ' + item.device });
       };
-      fig.addEventListener('click', open);
-      fig.addEventListener('keydown', function (e) {
+      art.addEventListener('click', open);
+      art.addEventListener('keydown', function (e) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
           open();
         }
       });
-      grid.appendChild(fig);
+      grid.appendChild(art);
     });
     wrap.appendChild(grid);
     sec.appendChild(wrap);
     return sec;
   }
 
+  /* ---------- store card ---------- */
+  function storeSection() {
+    var sec = el('section', 'kx-store');
+    sec.id = 'kx-store';
+    var wrap = el('div', 'container-x');
+    var card = el('div', 'kx-store-card');
+    var copy = el('div');
+    copy.appendChild(el('p', 'kx-store-eyebrow', t('storeEyebrow')));
+    copy.appendChild(el('h2', null, t('storeTitle')));
+    copy.appendChild(el('p', null, t('storeBody')));
+    card.appendChild(copy);
+    var a = el('a', 'btn-primary', t('storeCta'));
+    a.href = STORE;
+    a.target = '_blank';
+    a.rel = 'noreferrer';
+    card.appendChild(a);
+    wrap.appendChild(card);
+    sec.appendChild(wrap);
+    return sec;
+  }
+
   /* ---------- reviews ---------- */
   function buildReviews(list) {
-    var sec = el('section', 'kx-sec kx-sec-alt');
+    var sec = el('section', 'kx-proof-sec');
     sec.id = 'kx-reviews';
     var wrap = el('div', 'container-x');
     wrap.appendChild(el('p', 'eyebrow', t('reviewsEyebrow')));
-    wrap.appendChild(el('h2', 'h2 mt-3', t('reviewsTitle')));
+    wrap.appendChild(el('h2', 'h2', t('reviewsTitle')));
     var grid = el('div', 'kx-reviews');
     list.forEach(function (r) {
       var card = el('article', 'kx-review');
-      var p = el('p', null, lang() === 'en' && r.text_en ? r.text_en : r.text);
-      card.appendChild(p);
+      card.appendChild(el('p', null, lang() === 'en' && r.text_en ? r.text_en : r.text));
       var name = lang() === 'en' && r.name_en ? r.name_en : r.name;
       var meta = lang() === 'en' && r.meta_en ? r.meta_en : r.meta;
       if (name || meta) {
@@ -154,6 +552,26 @@
     wrap.appendChild(grid);
     sec.appendChild(wrap);
     return sec;
+  }
+
+  function reviews() {
+    return fetch('/content/reviews.json', { cache: 'no-cache' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (data) {
+        var list = (data && data.reviews) || [];
+        list = list.filter(function (r) { return r && typeof r.text === 'string' && r.text.trim(); });
+        if (!list.length) return;
+        var cta = ctaSection();
+        var sec = buildReviews(list);
+        if (cta && cta.parentNode) cta.parentNode.insertBefore(sec, cta);
+      })
+      .catch(function () {});
+  }
+
+  function ctaSection() {
+    return [].slice.call(document.querySelectorAll('main > section')).filter(function (s) {
+      return /جاهز تبدأ|Ready to start/.test(s.textContent || '');
+    })[0];
   }
 
   /* ---------- structured data ---------- */
@@ -211,17 +629,15 @@
     });
   }
 
-  /* ---------- link to the shop's store (header, mobile menu, footer) ---------- */
-  var STORE = 'https://kriss-store.com/';
+  /* ---------- store links in the header and footer ---------- */
   function storeLinks() {
     var label = lang() === 'en' ? 'Store' : 'المتجر';
-    // every header list that holds the contact link: desktop nav, and the mobile menu when open
     [].slice.call(document.querySelectorAll('header a[href^="/contact"]')).forEach(function (c) {
       var item = c.parentNode.tagName === 'LI' ? c.parentNode : c;
       var box = item.parentNode;
       var a = box.querySelector('[data-kx-store]');
       if (!a) {
-        a = el('a', c.className.replace('bg-white/10', '').replace('text-neon', 'text-white/70 hover:text-white'));
+        a = el('a', c.className);
         a.href = STORE;
         a.setAttribute('data-kx-store', '1');
         box.insertBefore(a, item.nextSibling);
@@ -247,59 +663,43 @@
 
   /* ---------- page hooks ---------- */
   function clean() {
-    ['kx-gallery', 'kx-reviews', 'kx-track-note'].forEach(function (id) {
+    ['kx-track', 'kx-proof', 'kx-store', 'kx-reviews'].forEach(function (id) {
       var n = document.getElementById(id);
       if (n) n.remove();
     });
     closeLb();
-    var hidden = document.querySelector('[data-kx-hidden]');
-    if (hidden) {
-      hidden.style.display = '';
-      hidden.removeAttribute('data-kx-hidden');
-    }
+    [].slice.call(document.querySelectorAll('[data-kx-hidden]')).forEach(function (n) {
+      n.style.display = '';
+      n.removeAttribute('data-kx-hidden');
+    });
   }
 
   function home() {
     var main = document.querySelector('main');
     if (!main) return;
-    var sections = [].slice.call(main.querySelectorAll('section'));
-    var cta = sections.filter(function (s) {
-      return /جاهز تبدأ|Ready to start/.test(s.textContent || '');
-    })[0];
+    hero();
+    markSections();
+    trackSection();
 
-    // The lone decorative photo strip is replaced by the gallery.
-    sections.forEach(function (s) {
+    var cta = ctaSection();
+    var proof = proofSection();
+    var store = storeSection();
+    if (cta && cta.parentNode) {
+      cta.parentNode.insertBefore(proof, cta);
+      cta.parentNode.insertBefore(store, cta);
+    } else {
+      main.appendChild(proof);
+      main.appendChild(store);
+    }
+    // the lone decorative photo strip is replaced by the proof grid
+    [].slice.call(main.querySelectorAll('section')).forEach(function (s) {
       var imgs = s.querySelectorAll('img');
       if (imgs.length === 1 && s.className.indexOf('pb-4') > -1) {
         s.style.display = 'none';
         s.setAttribute('data-kx-hidden', '1');
       }
     });
-
-    var gallery = buildGallery();
-    if (cta && cta.parentNode) cta.parentNode.insertBefore(gallery, cta);
-    else main.appendChild(gallery);
-
-    return gallery;
-  }
-
-  function reviews() {
-    return fetch('/content/reviews.json', { cache: 'no-cache' })
-      .then(function (r) { return r.ok ? r.json() : null; })
-      .then(function (data) {
-        var list = (data && data.reviews) || [];
-        list = list.filter(function (r) { return r && typeof r.text === 'string' && r.text.trim(); });
-        if (!list.length) return;
-        var main = document.querySelector('main');
-        if (!main) return;
-        var cta = [].slice.call(main.querySelectorAll('section')).filter(function (s) {
-          return /جاهز تبدأ|Ready to start/.test(s.textContent || '');
-        })[0];
-        var sec = buildReviews(list);
-        if (cta && cta.parentNode) cta.parentNode.insertBefore(sec, cta);
-        else main.appendChild(sec);
-      })
-      .catch(function () {});
+    return true;
   }
 
   function trackNote() {
@@ -307,16 +707,18 @@
     if (!main) return;
     var btn = main.querySelector('button');
     if (!btn) return;
-    var box = el('div', 'kx-sec');
+    var box = el('div', 'kx-track');
     box.id = 'kx-track-note';
     box.style.paddingTop = '0';
     var wrap = el('div', 'container-x');
-    var card = el('div', 'card p-5');
-    card.appendChild(el('p', 'muted', t('trackNote')));
-    var a = el('a', 'btn-primary mt-4', t('trackCta'));
+    var card = el('div', 'kx-track-card');
+    card.appendChild(el('p', 'kx-track-note', t('trackNote')));
+    var a = el('a', 'btn-primary', lang() === 'en' ? 'Message us on WhatsApp' : 'كلمنا على واتساب');
     a.href = WA;
     a.target = '_blank';
     a.rel = 'noreferrer';
+    a.style.marginTop = '0.9rem';
+    a.style.display = 'inline-flex';
     card.appendChild(a);
     wrap.appendChild(card);
     box.appendChild(wrap);
@@ -324,8 +726,24 @@
     host.parentNode.insertBefore(box, host.nextSibling);
   }
 
+  function langSwitch() {
+    var b = document.querySelector('header button[aria-label="Switch language"]');
+    if (!b) return;
+    var want = lang() === 'en' ? 'AR' : 'EN';
+    if ((b.textContent || '').trim() !== want) b.textContent = want;
+    b.setAttribute('title', lang() === 'en' ? 'Switch to Arabic' : 'التبديل للإنجليزي');
+  }
+
+  function themeColor() {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.setAttribute('content', '#090d16');
+  }
+
   function refresh() {
     clean();
+    themeColor();
+    langSwitch();
+    applyLogo();
     jsonld();
     storeLinks();
     var path = location.pathname.replace(/\/index\.html$/, '/');
@@ -335,7 +753,6 @@
     } else if (path.indexOf('/track') === 0) {
       trackNote();
     }
-    // pricing sticky nav marker
     var nav = document.querySelector('main nav');
     if (nav) nav.classList.add('kx-sticky');
   }
@@ -344,12 +761,11 @@
   var timer = null;
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(refresh, 120);
+    timer = setTimeout(refresh, 140);
   }
 
   function boot() {
     schedule();
-    // the mobile menu is rendered only when opened
     var header = document.querySelector('header');
     if (header) new MutationObserver(storeLinks).observe(header, { childList: true, subtree: true });
     ['pushState', 'replaceState'].forEach(function (m) {
