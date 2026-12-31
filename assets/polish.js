@@ -12,6 +12,7 @@
 
   var WA = 'https://wa.me/201550023040';
   var STORE = 'https://kriss-store.com/';
+  var MAP_URL = 'https://maps.app.goo.gl/1DKwQ2rB4b3cJ3EAA';
 
   /* ---------- logo mark: a geometric K with a signal wave ---------- */
   var LOGO_SVG =
@@ -663,6 +664,7 @@
 
   /* ---------- page hooks ---------- */
   function clean() {
+    [].slice.call(document.querySelectorAll('[data-kx-map]')).forEach(function (n) { n.remove(); });
     ['kx-track', 'kx-proof', 'kx-store', 'kx-reviews'].forEach(function (id) {
       var n = document.getElementById(id);
       if (n) n.remove();
@@ -726,6 +728,48 @@
     host.parentNode.insertBefore(box, host.nextSibling);
   }
 
+  /* ---------- «الموقع على الخريطة» next to the address ---------- */
+  function mapPin(cls) {
+    var svg = svgIcon(
+      '<path d="M12 21s7-6.1 7-11a7 7 0 1 0-14 0c0 4.9 7 11 7 11z"/><circle cx="12" cy="10" r="2.6"/>',
+      '1.8'
+    );
+    svg.setAttribute('class', cls);
+    return svg;
+  }
+
+  function mapLinks() {
+    var label = lang() === 'en' ? 'Open in Maps' : 'الموقع على الخريطة';
+    // footer: the plain address line gets a tappable chip
+    [].slice.call(document.querySelectorAll('footer ul li')).forEach(function (li) {
+      if (li.querySelector('a')) return;
+      var txt = li.textContent || '';
+      if (txt.indexOf('شبرا مصر') === -1 && txt.indexOf('Shubra') === -1) return;
+      if (li.querySelector('[data-kx-map]')) return;
+      var a = el('a', 'kx-maplink');
+      a.href = MAP_URL;
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      a.setAttribute('data-kx-map', '1');
+      a.appendChild(mapPin('kx-map-pin'));
+      a.appendChild(el('span', null, label));
+      li.appendChild(a);
+    });
+    // contact page: the address card is already the link, so name it
+    var card = document.querySelector('main a[href*="maps.app.goo.gl"]');
+    if (card && card.getAttribute('href') !== MAP_URL) card.setAttribute('href', MAP_URL);
+    if (card && !card.querySelector('[data-kx-map]')) {
+      var host = card.querySelector('p.font-semibold') || card.querySelector('div');
+      if (host && host.parentNode) {
+        var note = el('span', 'kx-mapnote');
+        note.setAttribute('data-kx-map', '1');
+        note.appendChild(mapPin('kx-map-pin'));
+        note.appendChild(el('span', null, label));
+        host.parentNode.appendChild(note);
+      }
+    }
+  }
+
   function langSwitch() {
     var b = document.querySelector('header button[aria-label="Switch language"]');
     if (!b) return;
@@ -742,6 +786,7 @@
   function refresh() {
     clean();
     themeColor();
+    mapLinks();
     langSwitch();
     applyLogo();
     jsonld();
