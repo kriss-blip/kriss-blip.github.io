@@ -665,6 +665,7 @@
   /* ---------- page hooks ---------- */
   function clean() {
     [].slice.call(document.querySelectorAll('[data-kx-map]')).forEach(function (n) { n.remove(); });
+    [].slice.call(document.querySelectorAll('[data-kx-shots]')).forEach(function (n) { n.remove(); });
     ['kx-track', 'kx-proof', 'kx-store', 'kx-reviews'].forEach(function (id) {
       var n = document.getElementById(id);
       if (n) n.remove();
@@ -770,6 +771,342 @@
     }
   }
 
+  /* ---------- device photos on the pickup form ---------- */
+  var PHOTO_API = '/api/photos';
+  var PHOTO_KEY = 'zS-Emc03X9Zs686a_O57YRgR6PisLEvT';
+  var PHOTO_MAX = 6;
+  var PHOTO_EDGE = 1600;
+  var PHOTO_Q = 0.82;
+  var shots = [];
+  var shotRefId = '';
+  var shotWired = false;
+  var shotWaUrl = '';
+
+  function shotsLang(ar, en) { return lang() === 'en' ? en : ar; }
+
+  function shotRef() {
+    if (shotRefId) return shotRefId;
+    var raw = '';
+    try { if (window.crypto && crypto.randomUUID) raw = crypto.randomUUID().replace(/-/g, ''); } catch (e) {}
+    if (!raw) raw = Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+    shotRefId = 'k' + raw.replace(/[^A-Za-z0-9]/g, '').slice(0, 28);
+    return shotRefId;
+  }
+
+  function shotLink() { return location.origin + '/p/' + shotRef(); }
+
+  function shotCount(state) {
+    var n = 0;
+    for (var i = 0; i < shots.length; i++) if (!state || shots[i].state === state) n++;
+    return n;
+  }
+
+  function shotKb() {
+    var t = 0;
+    for (var i = 0; i < shots.length; i++) t += shots[i].size || 0;
+    return Math.max(1, Math.round(t / 1024));
+  }
+
+  /* every photo is re-drawn through a canvas: this caps the size and drops
+     EXIF (including GPS) before anything leaves the phone */
+  function compressShot(file, idx) {
+    return new Promise(function (resolve) {
+      if (!file || !/^image\//.test(file.type || '')) return resolve(null);
+      var url = URL.createObjectURL(file);
+      var img = new Image();
+      var done = false;
+      function finish(blob) {
+        if (done) return;
+        done = true;
+        URL.revokeObjectURL(url);
+        resolve(blob && blob.size > 3000 ? { idx: idx, blob: blob, size: blob.size, state: 'new' } : null);
+      }
+      img.onload = function () {
+        try {
+          var w = img.naturalWidth || img.width || 0;
+          var h = img.naturalHeight || img.height || 0;
+          if (!w || !h) return finish(null);
+          var s = Math.min(1, PHOTO_EDGE / Math.max(w, h));
+          var cv = document.createElement('canvas');
+          cv.width = Math.max(1, Math.round(w * s));
+          cv.height = Math.max(1, Math.round(h * s));
+          var ctx = cv.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, cv.width, cv.height);
+          ctx.drawImage(img, 0, 0, cv.width, cv.height);
+          if (!cv.toBlob) return finish(null);
+          cv.toBlob(function (blob) { finish(blob); }, 'image/jpeg', PHOTO_Q);
+        } catch (e) { finish(null); }
+      };
+      img.onerror = function () { finish(null); };
+      img.src = url;
+    });
+  }
+
+  function uploadShot(shot, attempt) {
+    attempt = attempt || 0;
+    shot.state = 'up';
+    shotNote();
+    var fd = new FormData();
+    fd.append('ref', shot.ref || shotRef());
+    fd.append('idx', String(shot.idx));
+    fd.append('file', shot.blob, 'photo-' + shot.idx + '.jpg');
+    // a phone that backgrounds the page can leave a request hanging forever:
+    // give it 45s, then treat it as a failure and let the retry take over
+    var ctl = null;
+    var killer = null;
+    try {
+      if (window.AbortController) {
+        ctl = new AbortController();
+        killer = setTimeout(function () { try { ctl.abort(); } catch (e) {} }, 45000);
+      }
+    } catch (e) {}
+    function clearKiller() { if (killer) { clearTimeout(killer); killer = null; } }
+    return fetch(PHOTO_API + '/upload', {
+      method: 'POST',
+      headers: { 'x-photo-key': PHOTO_KEY },
+      body: fd,
+      credentials: 'omit',
+      signal: ctl ? ctl.signal : undefined
+    }).then(function (r) {
+      clearKiller();
+      if (r.ok) { shot.state = 'ok'; return true; }
+      if (r.status >= 400 && r.status < 500) { shot.state = 'fail'; return false; }
+      throw new Error('http ' + r.status);
+    }).catch(function () {
+      clearKiller();
+      if (attempt < 1) {
+        return new Promise(function (res) { setTimeout(res, 1600); })
+          .then(function () { return uploadShot(shot, attempt + 1); });
+      }
+      shot.state = 'fail';
+      return false;
+    }).then(function (ok) {
+      shotNote();
+      shotCard();
+      return ok;
+    });
+  }
+
+  function uploadShots(list) {
+    var i = 0;
+    function step() {
+      if (i >= list.length) { shotNote(); shotCard(); return; }
+      uploadShot(list[i++]).then(step);
+    }
+    step();
+  }
+
+  function shotNote() {
+    var host = document.querySelector('[data-kx-shots="host"]');
+    if (!host) return;
+    var box = host.querySelector('[data-kx-shots="note"]');
+    if (!box) {
+      box = el('p', 'kx-shots-note');
+      box.setAttribute('data-kx-shots', 'note');
+      host.appendChild(box);
+    }
+    if (!shots.length) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    var up = shotCount('up'), bad = shotCount('fail'), good = shotCount('ok');
+    var text;
+    if (up) text = shotsLang('بنرفع الصور... (' + up + ' فاضل)', 'Uploading... (' + up + ' left)');
+    else if (bad) text = shotsLang('في ' + bad + ' صور مش اترفعت — هتتبعت في محادثة واتساب', bad + ' photo(s) did not upload - send them in the WhatsApp chat');
+    else if (good) text = shotsLang(good + ' صور جاهزة (' + shotKb() + ' ك.ب) — هتوصل مع الطلب', good + ' photos ready (' + shotKb() + ' KB) - they go with the order');
+    else text = shotsLang(shots.length + ' صور مختارة (' + shotKb() + ' ك.ب)', shots.length + ' photos chosen (' + shotKb() + ' KB)');
+    box.textContent = '';
+    box.appendChild(el('span', 'kx-shots-dot', bad ? '!' : good ? '\u2713' : '\u2191'));
+    box.appendChild(el('span', null, text));
+    // the form's own bare count line is now redundant next to ours
+    var countRe = lang() === 'en' ? /^\d+\s*photo\(s\) selected$/ : /^\d+\s*صورة مختارة$/;
+    [].slice.call(document.querySelectorAll('main p')).forEach(function (p) {
+      if (countRe.test((p.textContent || '').trim())) p.style.display = 'none';
+    });
+  }
+
+  function shotCard() {
+    if (!shots.length) return;
+    var main = document.querySelector('main');
+    if (!main) return;
+    var title = shotsLang('تم إرسال الطلب', 'Order sent');
+    var found = null;
+    var nodes = main.querySelectorAll('h1,h2,h3,p,span,div');
+    for (var i = 0; i < nodes.length; i++) {
+      if ((nodes[i].textContent || '').trim() === title && nodes[i].children.length === 0) { found = nodes[i]; break; }
+    }
+    if (!found) return;
+    var host = found.closest('.card') || found.parentElement;
+    if (!host) return;
+    var good = shotCount('ok'), bad = shotCount('fail'), up = shotCount('up');
+    var box = host.querySelector('[data-kx-shots="card"]');
+    if (!box) {
+      box = el('div', 'kx-shots-card');
+      box.setAttribute('data-kx-shots', 'card');
+      host.appendChild(box);
+    }
+    box.textContent = '';
+    var head = el('div', 'kx-shots-head');
+    head.appendChild(el('span', null, shotsLang('صور الدراعات', 'Controller photos')));
+    head.appendChild(el('span', 'kx-shots-count', String(shots.length)));
+    box.appendChild(head);
+    var thumbs = el('div', 'kx-shots-thumbs');
+    shots.forEach(function (s) {
+      if (!s.url) { try { s.url = URL.createObjectURL(s.blob); } catch (e) { s.url = ''; } }
+      var im = document.createElement('img');
+      im.className = 'kx-shots-thumb' + (s.state === 'fail' ? ' is-bad' : '');
+      im.alt = shotsLang('صورة ' + s.idx, 'Photo ' + s.idx);
+      im.src = s.url;
+      thumbs.appendChild(im);
+    });
+    box.appendChild(thumbs);
+    var line = el('p', 'kx-shots-line');
+    if (up) line.textContent = shotsLang('لسه بنرفع ' + up + ' صور...', 'Still uploading ' + up + ' photo(s)...');
+    else if (bad) line.textContent = shotsLang(bad + ' صور مش اترفعت. ابعتها في نفس محادثة واتساب عشان الفحص يبقى أسرع.', bad + ' photo(s) did not upload. Send them in the same WhatsApp chat so the inspection is faster.');
+    else line.textContent = shotsLang(good + ' صور وصلت مع الطلب. هتلاقيها على اللينك اللي في الرسالة.', good + ' photo(s) reached us with the order. They are on the link inside the message.');
+    box.appendChild(line);
+    var row = el('div', 'kx-shots-row');
+    if (good || up) {
+      var a = el('a', 'kx-shots-link', shotsLang('افتح صفحة الصور', 'Open the photos page'));
+      a.href = shotLink();
+      a.target = '_blank';
+      a.rel = 'noreferrer';
+      row.appendChild(a);
+    }
+    if (bad) {
+      var b = el('button', 'kx-shots-retry', shotsLang('حاول ترفع تاني', 'Upload again'));
+      b.type = 'button';
+      b.onclick = function () {
+        var again = shots.filter(function (s) { return s.state === 'fail'; });
+        again.forEach(function (s) { s.state = 'new'; });
+        uploadShots(again);
+      };
+      row.appendChild(b);
+    }
+    if (row.children.length) box.appendChild(row);
+    if (shotWaUrl) {
+      [].slice.call(document.querySelectorAll('main a[href*="wa.me"]')).forEach(function (a) {
+        if (a.getAttribute('href') !== shotWaUrl) a.setAttribute('href', shotWaUrl);
+      });
+    }
+  }
+
+  function bindShots(orderNo, phone) {
+    if (!shots.length || !orderNo) return;
+    try {
+      fetch(PHOTO_API + '/bind', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-photo-key': PHOTO_KEY },
+        body: JSON.stringify({ ref: shotRef(), order_no: String(orderNo), phone: String(phone || '') }),
+        credentials: 'omit',
+        keepalive: true
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function photosHook() {
+    var input = document.querySelector('main input[type="file"]');
+    if (input && !document.querySelector('[data-kx-shots="host"]')) {
+      var box = input.closest('button') || input.parentElement;
+      if (box && box.parentElement) {
+        var host = el('div', 'kx-shots-host');
+        host.setAttribute('data-kx-shots', 'host');
+        box.parentElement.insertBefore(host, box.nextSibling);
+      }
+    }
+    if (shots.length) { shotNote(); shotCard(); }
+    if (shotWired) return;
+    shotWired = true;
+
+    // the picker only exists once step 4 renders, so keep an eye on the form
+    if (window.MutationObserver && !photosHook.__obs) {
+      photosHook.__obs = new MutationObserver(function () {
+        if (photosHook.__t) return;
+        photosHook.__t = setTimeout(function () {
+          photosHook.__t = null;
+          if (!document.querySelector('[data-kx-shots="host"]')) photosHook();
+        }, 250);
+      });
+      var m = document.querySelector('main');
+      if (m) photosHook.__obs.observe(m, { childList: true, subtree: true });
+    }
+
+    document.addEventListener('change', function (e) {
+      var t = e.target;
+      if (!t || t.type !== 'file' || String(t.accept || '').indexOf('image') === -1) return;
+      if (!document.querySelector('[data-kx-shots="host"]')) photosHook();
+      var picked = [].slice.call(t.files || []).slice(0, PHOTO_MAX);
+      if (!picked.length) return;
+      // a new pick starts a new set: its own ref, so nothing from an older
+      // selection can end up on this order
+      shots = [];
+      shotRefId = '';
+      shotWaUrl = '';
+      var jobs = picked.map(function (f, i) { return compressShot(f, i + 1); });
+      Promise.all(jobs).then(function (list) {
+        var setId = shotRef();
+        shots = list.filter(Boolean).map(function (s) { s.ref = setId; return s; });
+        if (shots.length < picked.length) {
+          // some file could not be read on this phone: renumber what survived
+          shots.forEach(function (s, i) { s.idx = i + 1; });
+        }
+        shotNote();
+        uploadShots(shots);
+      });
+    }, true);
+
+    // the order itself: catch the intake POST to tie the photos to its number
+    if (window.fetch && !window.fetch.__kx) {
+      var realFetch = window.fetch;
+      var wrapped = function (input, init) {
+        var p = realFetch.apply(this, arguments);
+        try {
+          var url = typeof input === 'string' ? input : (input && input.url) || '';
+          if (url.indexOf('/api/intake') > -1 && init && init.body && shots.length) {
+            var body = null;
+            try { body = JSON.parse(init.body); } catch (e2) {}
+            if (body && body.order_no) {
+              bindShots(body.order_no, body.phone);
+              setTimeout(shotCard, 500);
+              setTimeout(shotCard, 1500);
+              setTimeout(shotCard, 3000);
+            }
+          }
+        } catch (e3) {}
+        return p;
+      };
+      wrapped.__kx = true;
+      window.fetch = wrapped;
+    }
+
+    // the WhatsApp message the app opens gets one extra line pointing at the photos
+    if (!window.open.__kx) {
+      var realOpen = window.open;
+      var openWrapped = function (url) {
+        var args = [].slice.call(arguments);
+        try {
+          if (typeof url === 'string' && url.indexOf('wa.me') > -1 && shots.length) {
+            var good = shotCount('ok');
+            var line = good
+              ? shotsLang('صور الدراعات: ' + good + ' - ' + shotLink(), 'Controller photos: ' + good + ' - ' + shotLink())
+              : shotsLang('صور الدراعات: ' + shots.length + ' - هتتبعت في المحادثة دي', 'Controller photos: ' + shots.length + ' - sending in this chat');
+            var m = url.match(/([?&]text=)([^&]*)/);
+            if (m) {
+              var txt = m[2];
+              try { txt = decodeURIComponent(txt); } catch (e4) {}
+              args[0] = url.replace(m[0], m[1] + encodeURIComponent(txt + '\n' + line));
+              shotWaUrl = args[0];
+            }
+            setTimeout(shotCard, 900);
+            setTimeout(shotCard, 2200);
+          }
+        } catch (e5) {}
+        return realOpen.apply(window, args);
+      };
+      openWrapped.__kx = true;
+      window.open = openWrapped;
+    }
+  }
+
   function langSwitch() {
     var b = document.querySelector('header button[aria-label="Switch language"]');
     if (!b) return;
@@ -797,6 +1134,8 @@
       reviews();
     } else if (path.indexOf('/track') === 0) {
       trackNote();
+    } else if (path.indexOf('/request') === 0) {
+      photosHook();
     }
     var nav = document.querySelector('main nav');
     if (nav) nav.classList.add('kx-sticky');
